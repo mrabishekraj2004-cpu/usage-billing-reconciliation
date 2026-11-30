@@ -1,0 +1,190 @@
+name: Backend PostgreSQL verification
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend-verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: billing
+          POSTGRES_PASSWORD: billing_ci
+          POSTGRES_DB: billing_demo
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U billing -d billing_demo"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      DATABASE_URL: postgresql://billing:billing_ci@127.0.0.1:5432/billing_demo
+      TEST_DATABASE_URL: postgresql://billing:billing_ci@127.0.0.1:5432/billing_test
+      REQUIRE_POSTGRES_TESTS: "1"
+      BILLING_AUTH_MODE: test
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements.txt
+
+      - name: Set up Node for browser authentication checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Run browser OIDC client checks
+        run: node --test tests/test_browser_auth.mjs
+
+      - name: Wait for PostgreSQL and create isolated test database
+        run: |
+          for attempt in $(seq 1 30); do
+            if pg_isready -h 127.0.0.1 -p 5432 -U billing -d billing_demo; then
+              break
+            fi
+            if [ "$attempt" -eq 30 ]; then
+              echo "PostgreSQL service did not become ready"
+              exit 1
+            fi
+            sleep 2
+          done
+          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'CREATE DATABASE billing_test'
+
+      - name: Apply migration to API demo database
+        run: python -m scripts.migrate
+
+      - name: Apply migration to isolated test database
+        run: DATABASE_URL="$TEST_DATABASE_URL" python -m scripts.migrate
+
+      - name: Run API demo and assert persisted result
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m uvicorn billing.app:app --host 127.0.0.1 --port 8000 > uvicorn.log 2>&1 &
+          api_pid=$!
+          trap 'kill "$api_pid" 2>/dev/null || true' EXIT
+
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:8000/openapi.json >/dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$api_pid" 2>/dev/null; then
+              cat uvicorn.log
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ready" -ne 1 ]; then
+            echo "FastAPI did not become ready; application log follows"
+            cat uvicorn.log
+            exit 1
+          fi
+
+          if ! python -m scripts.seed; then
+            echo "Canonical fixture seed failed; application log follows"
+            cat uvicorn.log
+            exit 1
+          fi
+
+          if ! python -m scripts.demo; then
+            echo "API demo failed; application log follows"
+            cat uvicorn.log
+            exit 1
+          fi
+
+          if ! python - <<'PY'
+          import asyncio
+          import os
+          import asyncpg
+          import httpx
+
+          response = httpx.post(
+              "http://127.0.0.1:8000/v1/reconciliations",
+              headers={"Authorization": "Bearer synthetic-importer-token"},
+              json={"issuer": "demo_issuer", "invoice_id": "inv_jul_001"},
+              timeout=15,
+          )
+          response.raise_for_status()
+          payload = response.json()
+          lines = {line["line_pk"]: line for line in payload["results"]}
+          wrong = lines["line_wrong"]
+          control = lines["line_correct"]
+          assert (wrong["status"], wrong["selected_rate_id"], wrong["billed_minor"], wrong["expected_minor"], wrong["difference_minor"]) == ("wrong_rate", "rate_new", 2500, 1875, -625), wrong
+          assert (control["status"], control["selected_rate_id"], control["billed_minor"], control["expected_minor"], control["difference_minor"], control["finding_id"]) == ("matched", "rate_new", 1500, 1500, 0, None), control
+          assert payload["totals"]["issued_minor"] == 4000
+          assert payload["totals"]["expected_minor"] == 3375
+          assert payload["totals"]["difference_minor"] == -625
+          print("ASSERT API wrong line: rate_new, billed=2500, expected=1875, difference=-625")
+          print("ASSERT API control line: matched, billed=1500, expected=1500, difference=0, no finding")
+          print("ASSERT API invoice totals: issued=4000, expected=3375, difference=-625")
+
+          async def verify_database():
+              conn = await asyncpg.connect(os.environ["DATABASE_URL"])
+              try:
+                  issued = await conn.fetchval(
+                      "SELECT sum(billed_minor) FROM issued_invoice_lines WHERE issuer=$1 AND invoice_id=$2",
+                      "demo_issuer", "inv_jul_001",
+                  )
+                  adjustments = await conn.fetch(
+                      "SELECT adjustment_id, amount_minor FROM approved_adjustments WHERE correction_scope=$1",
+                      "line_wrong:WRONG_RATE",
+                  )
+                  decisions = await conn.fetch(
+                      "SELECT decision_id, proposal_id, decision FROM approval_records WHERE proposal_id=$1",
+                      "p_wrong",
+                  )
+                  audit_count = await conn.fetchval(
+                      "SELECT count(*) FROM audit_entries WHERE action=$1 AND subject=$2",
+                      "decision_approved", "p_wrong",
+                  )
+                  assert issued == 4000, issued
+                  assert len(adjustments) == 1 and adjustments[0]["adjustment_id"] == "adj_wrong" and adjustments[0]["amount_minor"] == -625, adjustments
+                  assert len(decisions) == 1 and decisions[0]["decision"] == "approved", decisions
+                  assert audit_count == 1, audit_count
+                  assert issued + sum(row["amount_minor"] for row in adjustments) == 3375
+                  print("ASSERT replay ledger: issued=4000, net=3375, one adjustment adj_wrong=-625")
+                  print("ASSERT approval ledger: one decision and one approval audit entry")
+              finally:
+                  await conn.close()
+
+          asyncio.run(verify_database())
+          PY
+          then
+            echo "API/database demo assertions failed; application log follows"
+            cat uvicorn.log
+            exit 1
+          fi
+          python -m scripts.load_check
+
+      - name: Run full backend suite and reject skips
+        shell: bash
+        run: |
+          set -euo pipefail
+          output_file=$(mktemp)
+          if ! python -m pytest -q -rs 2>&1 | tee "$output_file"; then
+            echo "Backend test suite failed"
+            exit 1
+          fi
+          if grep -Eq '(^|, )[1-9][0-9]* skipped([, ]|$)' "$output_file"; then
+            echo "Required backend verification must not skip tests"
+            exit 1
+          fi

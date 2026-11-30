@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7f5">
+    <meta name="description" content="A clear workspace for billing reconciliation and review.">
+    <meta name="referrer" content="no-referrer">
+    <title>Ledgerline — Usage billing workspace</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="saas.css">
+    <script src="auth.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <div class="app-shell" id="app-shell">
+      <button class="sidebar-backdrop" id="sidebar-backdrop" aria-label="Close navigation"></button>
+      <aside class="sidebar" aria-label="Workspace navigation">
+        <div class="sidebar-top">
+          <a class="brand" href="#overview" data-screen="overview" aria-label="Ledgerline overview">
+            <span class="brand-copy"><strong class="wordmark"><span>ledger</span><span class="wordmark-line">line</span></strong><small>Billing operations</small></span>
+          </a>
+          <button class="workspace-switcher" type="button" data-screen="settings" aria-label="Open workspace settings">
+            <span class="workspace-monogram" aria-hidden="true">NS</span>
+            <span class="workspace-copy"><small>WORKSPACE</small><strong id="workspace-name">Northstar Systems</strong></span>
+            <span class="workspace-chevron" aria-hidden="true">⌄</span>
+          </button>
+        </div>
+
+        <nav class="primary-nav" aria-label="Main navigation">
+          <p class="nav-label">WORKSPACE</p>
+          <button class="nav-item is-current" type="button" data-screen="overview" aria-current="page"><span class="nav-icon" data-icon="grid" aria-hidden="true"></span><span>Overview</span></button>
+          <button class="nav-item" type="button" data-screen="invoice"><span class="nav-icon" data-icon="invoice" aria-hidden="true"></span><span>Reconciliation</span><span class="nav-count">1</span></button>
+          <button class="nav-item" type="button" data-screen="finding"><span class="nav-icon" data-icon="search" aria-hidden="true"></span><span>Evidence</span></button>
+          <button class="nav-item" type="button" data-screen="review"><span class="nav-icon" data-icon="adjustment" aria-hidden="true"></span><span>Adjustments</span><span class="nav-count nav-count-warn">1</span></button>
+          <button class="nav-item" type="button" data-screen="decision"><span class="nav-icon" data-icon="activity" aria-hidden="true"></span><span>Activity & decisions</span></button>
+
+          <p class="nav-label nav-label-spaced">ADMINISTRATION</p>
+          <button class="nav-item" type="button" data-screen="integrations"><span class="nav-icon" data-icon="plug" aria-hidden="true"></span><span>Integrations</span></button>
+          <button class="nav-item" type="button" data-screen="team"><span class="nav-icon" data-icon="users" aria-hidden="true"></span><span>Team & access</span></button>
+          <button class="nav-item" type="button" data-screen="settings"><span class="nav-icon" data-icon="settings" aria-hidden="true"></span><span>Workspace settings</span></button>
+        </nav>
+
+        <div class="sidebar-bottom">
+          <div class="sidebar-help"><span class="help-mark" aria-hidden="true">?</span><span><strong>Need a hand?</strong><small>Explore the review flow</small></span><button id="help-button" type="button" aria-label="Show demo walkthrough">↗</button></div>
+          <button class="sidebar-profile" type="button" data-screen="profile">
+            <span class="avatar" id="sidebar-avatar" aria-hidden="true">AM</span>
+            <span class="sidebar-profile-copy"><strong id="sidebar-profile-name">Alex Morgan</strong><small id="sidebar-profile-role">Workspace admin</small></span>
+            <span class="profile-more" aria-hidden="true">···</span>
+          </button>
+          <div class="sidebar-session"><span class="online-dot" aria-hidden="true"></span><span id="role-label">Not connected</span></div>
+        </div>
+      </aside>
+
+      <div class="main-column">
+        <header class="topbar">
+          <div class="topbar-left">
+            <button class="icon-button mobile-menu-button" id="mobile-menu-button" type="button" data-action="toggle-sidebar" aria-label="Open navigation"><span aria-hidden="true">☰</span></button>
+            <div class="crumb"><span>Billing operations</span><span aria-hidden="true">/</span><strong id="topbar-current">Overview</strong></div>
+          </div>
+          <div class="topbar-right">
+            <span class="environment-tag demo-status" id="api-status"><span aria-hidden="true"></span> DEMO DATA</span>
+            <button class="button button-quiet button-sm" id="connection-button" type="button">Connect live API</button>
+            <div class="profile-control">
+              <button class="profile-trigger" id="profile-trigger" type="button" data-action="toggle-profile" aria-expanded="false" aria-haspopup="true">
+                <span class="avatar avatar-small" id="topbar-avatar" aria-hidden="true">AM</span>
+                <span class="profile-trigger-copy"><strong id="topbar-name">Alex Morgan</strong><small id="topbar-role">Workspace admin</small></span>
+                <span class="profile-chevron" aria-hidden="true">⌄</span>
+              </button>
+              <div class="profile-menu" id="profile-menu" role="menu" hidden>
+                <button type="button" role="menuitem" data-screen="profile">My profile</button>
+                <button type="button" role="menuitem" data-screen="settings">Workspace settings</button>
+                <hr>
+                <button type="button" role="menuitem" data-action="sign-out">Sign out</button>
+              </div>
+            </div>
+          </div>
+        </header>
+        <main id="main-content" tabindex="-1" aria-live="polite"></main>
+        <footer class="footer"><span>Ledgerline · Usage Billing Reconciliation</span><span>Preview workspace · Synthetic data only</span></footer>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <dialog id="reject-dialog" aria-labelledby="reject-title">
+      <form method="dialog" class="dialog-card">
+        <p class="eyebrow">REVIEW DECISION</p>
+        <h2 id="reject-title">Reject this correction?</h2>
+        <p>Rejection records a terminal decision and an audit entry. It does not create an adjustment or change the issued invoice.</p>
+        <div class="dialog-actions"><button class="button button-quiet" value="cancel">Keep proposal</button><button class="button button-danger" id="confirm-reject" value="reject">Reject proposal</button></div>
+      </form>
+    </dialog>
+    <dialog id="connection-dialog" aria-labelledby="connection-title">
+      <form id="connection-form" class="dialog-card">
+        <p class="eyebrow">LIVE API CONNECTION</p>
+        <h2 id="connection-title">Connect to the billing API</h2>
+        <p>Enter a local API address and reviewer bearer token. The token stays in page memory and clears on reload.</p>
+        <label class="form-field">API base URL<input id="api-url" type="url" value="http://127.0.0.1:8000" required autocomplete="url"></label>
+        <label class="form-field">Bearer token<input id="api-token" type="password" required autocomplete="off" spellcheck="false"></label>
+        <div class="dialog-actions"><button type="button" class="button button-quiet" id="cancel-connection">Cancel</button><button type="submit" class="button button-primary">Connect and load invoice</button></div>
+      </form>
+    </dialog>
+  </body>
+</html>

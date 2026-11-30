@@ -1,0 +1,42 @@
+groups:
+  - name: usage-billing-reconciliation
+    interval: 1m
+    rules:
+      - alert: UsageBillingApiHighServerErrorRate
+        expr: |
+          (
+            sum(rate(ubr_http_requests_total{route=~"/v1/.*",status_class="5xx"}[5m]))
+            /
+            clamp_min(sum(rate(ubr_http_requests_total{route=~"/v1/.*"}[5m])), 0.000001)
+          ) > 0.01
+          and sum(rate(ubr_http_requests_total{route=~"/v1/.*"}[5m])) > 0.1
+        for: 10m
+        labels:
+          severity: page
+        annotations:
+          summary: Usage Billing API server errors exceed 1%
+          description: Check API request logs by request ID and confirm PostgreSQL readiness.
+
+      - alert: UsageBillingApiHighP95Latency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(ubr_http_request_duration_seconds_bucket{route=~"/v1/.*"}[5m])
+            )
+          ) > 0.5
+        for: 10m
+        labels:
+          severity: ticket
+        annotations:
+          summary: Usage Billing API p95 latency exceeds 500 ms
+          description: Compare route-level latency and database readiness before adjusting worker capacity.
+
+      - alert: UsageBillingApiTargetDown
+        expr: up{job="usage-billing-api"} == 0
+        for: 2m
+        labels:
+          severity: page
+        annotations:
+          summary: Usage Billing API metrics endpoint is unavailable
+          description: Check deployment health and /health/live before attempting a rollback.

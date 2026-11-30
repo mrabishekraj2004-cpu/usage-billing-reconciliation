@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: billing
+      POSTGRES_PASSWORD: local-only
+      POSTGRES_DB: billing_demo
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - billing-postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U billing -d billing_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    build: .
+    command: ["python", "-m", "scripts.migrate"]
+    environment:
+      DATABASE_URL: postgresql://billing:local-only@postgres:5432/billing_demo
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    build: .
+    command: ["uvicorn", "main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      DATABASE_URL: postgresql://billing:local-only@postgres:5432/billing_demo
+      BILLING_AUTH_MODE: local
+      PUBLIC_ORIGIN: http://127.0.0.1:8000
+      MAX_REQUEST_BODY_BYTES: "1048576"
+      DEMO_IMPORTER_TOKEN: local-importer-token
+      DEMO_REVIEWER_TOKEN: local-reviewer-token
+      DEMO_ADMIN_TOKEN: local-admin-token
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
+volumes:
+  billing-postgres:

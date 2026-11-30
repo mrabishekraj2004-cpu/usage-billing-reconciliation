@@ -1,0 +1,15 @@
+[
+  {"kind":"account","records":[{"account_id":"acct_demo","plan_id":"standard","currency":"USD"}]},
+  {"kind":"rate","records":[
+    {"rate_id":"rate_old","account_id":"acct_demo","meter":"api_call","currency":"USD","effective_from":"2026-01-01T00:00:00Z","effective_to":"2026-07-01T00:00:00Z","unit_rate":"0.020000"},
+    {"rate_id":"rate_new","account_id":"acct_demo","meter":"api_call","currency":"USD","effective_from":"2026-07-01T00:00:00Z","effective_to":null,"unit_rate":"0.015000"}
+  ]},
+  {"kind":"event","records":[
+    {"event_pk":"evt_late","account_id":"acct_demo","source":"demo","external_event_id":"evt_late","meter":"api_call","occurred_at":"2026-07-01T00:05:00Z","arrived_at":"2026-07-03T12:00:00Z","quantity":"1250.000000"},
+    {"event_pk":"evt_control","account_id":"acct_demo","source":"demo","external_event_id":"evt_control","meter":"api_call","occurred_at":"2026-07-01T01:00:00Z","arrived_at":"2026-07-01T01:05:00Z","quantity":"1000.000000"}
+  ]},
+  {"kind":"invoice_line","records":[
+    {"line_pk":"line_wrong","issuer":"demo_issuer","invoice_id":"inv_jul_001","external_line_id":"line_wrong","account_id":"acct_demo","event_source":"demo","external_event_id":"evt_late","meter":"api_call","quantity":"1250.000000","currency":"USD","billed_minor":2500,"issued_at":"2026-07-02T09:00:00Z","export_rate_id":"rate_old"},
+    {"line_pk":"line_correct","issuer":"demo_issuer","invoice_id":"inv_jul_001","external_line_id":"line_correct","account_id":"acct_demo","event_source":"demo","external_event_id":"evt_control","meter":"api_call","quantity":"1000.000000","currency":"USD","billed_minor":1500,"issued_at":"2026-07-02T09:00:00Z","export_rate_id":"rate_new"}
+  ]}
+]

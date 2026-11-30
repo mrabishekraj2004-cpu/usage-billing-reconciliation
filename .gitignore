@@ -1,0 +1,28 @@
+.venv/
+__pycache__/
+.pytest_cache/
+work/
+outputs/
+sbom.json
+node_modules/
+
+# Local credentials and developer environment files
+.env
+.env.*
+!.env.example
+db-env.ps1
+pgpass.conf
+*.pem
+*.key
+
+# Local databases and PostgreSQL clusters
+*.db
+*.sqlite
+*.sqlite3
+*.dump
+*.backup
+*.bak
+*.wal
+pgdata/
+data/
+data*/
